@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "postern"
+version = "0.1.0"
+description = "Know you can leave: score dependence on a data and AI platform and export its meaning, logic and permissions to open formats."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["data sovereignty", "vendor lock-in", "exit plan", "ontology", "linkml", "cedar", "openlineage", "dora"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Information Technology",
+  "Programming Language :: Python :: 3",
+  "Topic :: Database",
+  "Topic :: Security",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pyyaml>=6", "rdflib>=7", "cedarpy>=4", "jsonschema>=4.18", "pglast>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"postern.examples" = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

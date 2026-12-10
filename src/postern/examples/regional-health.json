@@ -1,0 +1,375 @@
+{
+  "manifest_version": "0.1",
+  "estate": {
+    "name": "Example Regional Health Network",
+    "platform": "Proprietary ontology platform (vendor-hosted)",
+    "assessed_on": "2026-12-10",
+    "fictional": true,
+    "notes": "A fictional estate for demonstrating Postern. It is not based on any real organisation's systems or data."
+  },
+  "contract": {
+    "term_end": "2029-03-31",
+    "retrieval_days": 30,
+    "exit_clause": true,
+    "exit_plan_tested": false,
+    "data_ownership": "stated",
+    "logic_ownership": "disputed"
+  },
+  "people": {
+    "vendor_engineers": 6,
+    "internal_engineers": 3,
+    "runbooks": false
+  },
+  "markings": [
+    {
+      "id": "mk.patient_identifiable",
+      "name": "Patient identifiable",
+      "propagates": true,
+      "description": "Data that identifies a patient. Derived data inherits this marking."
+    },
+    {
+      "id": "mk.safeguarding",
+      "name": "Safeguarding",
+      "propagates": true,
+      "description": "Safeguarding concerns. Restricted to the safeguarding team."
+    },
+    {
+      "id": "mk.operational",
+      "name": "Operational",
+      "propagates": false,
+      "description": "Bed and ward operations data."
+    }
+  ],
+  "datasets": [
+    {
+      "id": "ds.pas_admissions_raw",
+      "name": "Admissions feed (raw)",
+      "format": "proprietary",
+      "export_path": "documented-api",
+      "rows": 4800000,
+      "size_gb": 38.0,
+      "markings": ["mk.patient_identifiable"],
+      "columns": [
+        {"name": "admission_ref", "type": "string"},
+        {"name": "patient_number", "type": "string"},
+        {"name": "ward_code", "type": "string"},
+        {"name": "admitted_at", "type": "timestamp"}
+      ]
+    },
+    {
+      "id": "ds.patients",
+      "name": "Patients",
+      "format": "parquet",
+      "export_path": "documented-api",
+      "rows": 910000,
+      "size_gb": 4.2,
+      "columns": [
+        {"name": "patient_id", "type": "string"},
+        {"name": "display_name", "type": "string"},
+        {"name": "date_of_birth", "type": "date"},
+        {"name": "home_location", "type": "geopoint"}
+      ]
+    },
+    {
+      "id": "ds.admissions",
+      "name": "Admissions",
+      "format": "iceberg",
+      "export_path": "documented-api",
+      "rows": 4750000,
+      "size_gb": 21.5
+    },
+    {
+      "id": "ds.wards",
+      "name": "Wards",
+      "format": "csv",
+      "export_path": "manual",
+      "rows": 140,
+      "size_gb": 0.01,
+      "markings": ["mk.operational"]
+    },
+    {
+      "id": "ds.beds",
+      "name": "Beds",
+      "format": "parquet",
+      "export_path": "documented-api",
+      "rows": 3900,
+      "size_gb": 0.2,
+      "markings": ["mk.operational"]
+    },
+    {
+      "id": "ds.bed_occupancy",
+      "name": "Bed occupancy (derived)",
+      "format": "proprietary",
+      "export_path": "manual",
+      "rows": 26000000,
+      "size_gb": 55.0
+    },
+    {
+      "id": "ds.staff_rota",
+      "name": "Staff rota",
+      "format": "proprietary",
+      "export_path": "none",
+      "rows": 410000,
+      "size_gb": 1.1
+    },
+    {
+      "id": "ds.discharge_summaries",
+      "name": "Discharge summaries",
+      "format": "parquet",
+      "export_path": "documented-api",
+      "rows": 4100000,
+      "size_gb": 62.0
+    },
+    {
+      "id": "ds.safeguarding_flags",
+      "name": "Safeguarding flags",
+      "format": "proprietary",
+      "export_path": "manual",
+      "rows": 21000,
+      "size_gb": 0.05,
+      "markings": ["mk.safeguarding"]
+    }
+  ],
+  "transforms": [
+    {
+      "id": "tf.clean_admissions",
+      "name": "Clean admissions feed",
+      "language": "python",
+      "source_control": "git",
+      "platform_specific_apis": true,
+      "incremental": true,
+      "inputs": ["ds.pas_admissions_raw"],
+      "outputs": ["ds.admissions"]
+    },
+    {
+      "id": "tf.build_patients",
+      "name": "Build patient register",
+      "language": "python",
+      "source_control": "git",
+      "platform_specific_apis": true,
+      "incremental": false,
+      "inputs": ["ds.pas_admissions_raw"],
+      "outputs": ["ds.patients"]
+    },
+    {
+      "id": "tf.bed_occupancy",
+      "name": "Bed occupancy pipeline",
+      "language": "visual",
+      "source_control": "platform-only",
+      "platform_specific_apis": true,
+      "incremental": true,
+      "inputs": ["ds.admissions", "ds.beds", "ds.wards"],
+      "outputs": ["ds.bed_occupancy"]
+    },
+    {
+      "id": "tf.discharge_summaries",
+      "name": "Discharge summaries",
+      "language": "sql",
+      "source_control": "git",
+      "platform_specific_apis": false,
+      "incremental": false,
+      "inputs": ["ds.admissions"],
+      "outputs": ["ds.discharge_summaries"]
+    }
+  ],
+  "object_types": [
+    {
+      "id": "ot.patient",
+      "name": "Patient",
+      "description": "A person registered with the network.",
+      "backing_dataset": "ds.patients",
+      "primary_key": "patient_id",
+      "properties": [
+        {"name": "patient_id", "type": "string", "required": true},
+        {"name": "display_name", "type": "string", "required": true},
+        {"name": "date_of_birth", "type": "date"},
+        {"name": "home_location", "type": "geopoint", "description": "Approximate home location used for transport planning."}
+      ]
+    },
+    {
+      "id": "ot.admission",
+      "name": "Admission",
+      "description": "One stay in hospital, from admission to discharge.",
+      "backing_dataset": "ds.admissions",
+      "primary_key": "admission_id",
+      "properties": [
+        {"name": "admission_id", "type": "string", "required": true},
+        {"name": "patient_id", "type": "string", "required": true},
+        {"name": "ward_id", "type": "string"},
+        {"name": "bed_id", "type": "string"},
+        {"name": "admitted_at", "type": "timestamp", "required": true},
+        {"name": "status", "type": "string", "required": true},
+        {"name": "discharge_date", "type": "date"}
+      ]
+    },
+    {
+      "id": "ot.ward",
+      "name": "Ward",
+      "description": "A hospital ward.",
+      "backing_dataset": "ds.wards",
+      "primary_key": "ward_id",
+      "properties": [
+        {"name": "ward_id", "type": "string", "required": true},
+        {"name": "ward_name", "type": "string", "required": true},
+        {"name": "site_location", "type": "geopoint"}
+      ]
+    },
+    {
+      "id": "ot.bed",
+      "name": "Bed",
+      "description": "A staffed bed on a ward.",
+      "backing_dataset": "ds.beds",
+      "primary_key": "bed_id",
+      "properties": [
+        {"name": "bed_id", "type": "string", "required": true},
+        {"name": "ward_id", "type": "string", "required": true},
+        {"name": "occupancy_history", "type": "timeseries"}
+      ]
+    },
+    {
+      "id": "ot.staff_member",
+      "name": "Staff member",
+      "primary_key": "staff_id",
+      "properties": [
+        {"name": "staff_id", "type": "string", "required": true},
+        {"name": "role", "type": "string"}
+      ]
+    },
+    {
+      "id": "ot.discharge_summary",
+      "name": "Discharge summary",
+      "description": "The letter sent to a patient's family doctor after discharge.",
+      "backing_dataset": "ds.discharge_summaries",
+      "primary_key": "summary_id",
+      "properties": [
+        {"name": "summary_id", "type": "string", "required": true},
+        {"name": "admission_id", "type": "string", "required": true},
+        {"name": "letter", "type": "media"},
+        {"name": "embedding", "type": "vector", "description": "Text embedding used for search."}
+      ]
+    },
+    {
+      "id": "ot.safeguarding_flag",
+      "name": "Safeguarding flag",
+      "description": "A safeguarding concern raised about a patient.",
+      "backing_dataset": "ds.safeguarding_flags",
+      "primary_key": "flag_id",
+      "properties": [
+        {"name": "flag_id", "type": "string", "required": true},
+        {"name": "patient_id", "type": "string", "required": true},
+        {"name": "category", "type": "string", "required": true},
+        {"name": "raised_on", "type": "date", "required": true}
+      ],
+      "markings": ["mk.patient_identifiable"]
+    }
+  ],
+  "link_types": [
+    {"id": "lt.patient_admissions", "name": "Admissions", "from": "ot.patient", "to": "ot.admission", "cardinality": "one-to-many", "foreign_key": "patient_id"},
+    {"id": "lt.admission_ward", "name": "Ward", "from": "ot.admission", "to": "ot.ward", "cardinality": "many-to-one", "foreign_key": "ward_id"},
+    {"id": "lt.admission_bed", "name": "Bed", "from": "ot.admission", "to": "ot.bed", "cardinality": "many-to-one", "foreign_key": "bed_id"},
+    {"id": "lt.ward_beds", "name": "Beds", "from": "ot.ward", "to": "ot.bed", "cardinality": "one-to-many", "foreign_key": "ward_id"},
+    {"id": "lt.admission_summary", "name": "Discharge summary", "from": "ot.discharge_summary", "to": "ot.admission", "cardinality": "one-to-one", "foreign_key": "admission_id"},
+    {"id": "lt.patient_flags", "name": "Safeguarding flags", "from": "ot.patient", "to": "ot.safeguarding_flag", "cardinality": "one-to-many", "foreign_key": "patient_id"},
+    {"id": "lt.staff_wards", "name": "Rostered wards", "from": "ot.staff_member", "to": "ot.ward", "cardinality": "many-to-many", "join_dataset": "ds.staff_rota"}
+  ],
+  "action_types": [
+    {
+      "id": "at.assign_bed",
+      "name": "Assign bed",
+      "object_type": "ot.admission",
+      "kind": "modify",
+      "logic_visible": true,
+      "description": "Move an admitted patient into a bed.",
+      "parameters": [
+        {"name": "bed_id", "type": "string", "required": true}
+      ],
+      "rules": [
+        {"kind": "require", "field": "status", "value": "status == 'admitted'"},
+        {"kind": "set", "field": "bed_id", "value": "parameter bed_id"}
+      ]
+    },
+    {
+      "id": "at.discharge_patient",
+      "name": "Discharge patient",
+      "object_type": "ot.admission",
+      "kind": "modify",
+      "logic_visible": true,
+      "description": "Record a discharge and notify the family doctor.",
+      "parameters": [
+        {"name": "discharge_date", "type": "date", "required": true}
+      ],
+      "rules": [
+        {"kind": "set", "field": "status", "value": "'discharged'"},
+        {"kind": "set", "field": "discharge_date", "value": "parameter discharge_date"},
+        {"kind": "set", "field": "bed_id", "value": "null"}
+      ],
+      "side_effects": ["webhook to the family doctor system"]
+    },
+    {
+      "id": "at.raise_safeguarding_flag",
+      "name": "Raise safeguarding flag",
+      "object_type": "ot.safeguarding_flag",
+      "kind": "create",
+      "logic_visible": false,
+      "parameters": [
+        {"name": "patient_id", "type": "string", "required": true},
+        {"name": "category", "type": "string", "required": true}
+      ],
+      "side_effects": ["notification to the safeguarding team", "email to the named nurse"]
+    }
+  ],
+  "groups": [
+    {
+      "id": "grp.clinicians",
+      "name": "Clinicians",
+      "clearances": ["mk.patient_identifiable"],
+      "permissions": [
+        {"resource": "ot.patient", "verbs": ["view"]},
+        {"resource": "ot.admission", "verbs": ["view", "edit"]},
+        {"resource": "ot.discharge_summary", "verbs": ["view"]},
+        {"resource": "at.discharge_patient", "verbs": ["apply"]}
+      ]
+    },
+    {
+      "id": "grp.bed_managers",
+      "name": "Bed managers",
+      "clearances": ["mk.operational", "mk.patient_identifiable"],
+      "permissions": [
+        {"resource": "ot.admission", "verbs": ["view"]},
+        {"resource": "ot.bed", "verbs": ["view", "edit"]},
+        {"resource": "ot.ward", "verbs": ["view"]},
+        {"resource": "at.assign_bed", "verbs": ["apply"]}
+      ],
+      "row_level_rules": true
+    },
+    {
+      "id": "grp.safeguarding_team",
+      "name": "Safeguarding team",
+      "clearances": ["mk.patient_identifiable", "mk.safeguarding"],
+      "permissions": [
+        {"resource": "ot.patient", "verbs": ["view"]},
+        {"resource": "ot.safeguarding_flag", "verbs": ["view", "edit"]},
+        {"resource": "at.raise_safeguarding_flag", "verbs": ["apply"]}
+      ]
+    },
+    {
+      "id": "grp.analysts",
+      "name": "Operational analysts",
+      "clearances": ["mk.operational"],
+      "permissions": [
+        {"resource": "ds.beds", "verbs": ["read"]},
+        {"resource": "ds.wards", "verbs": ["read"]},
+        {"resource": "ds.bed_occupancy", "verbs": ["read"]}
+      ]
+    }
+  ],
+  "apps": [
+    {"id": "app.bed_board", "name": "Bed board", "builder": "low-code", "source_exportable": false, "users": 420, "object_types": ["ot.bed", "ot.ward", "ot.admission"], "actions": ["at.assign_bed"]},
+    {"id": "app.discharge_workbench", "name": "Discharge workbench", "builder": "low-code", "source_exportable": false, "users": 180, "object_types": ["ot.admission", "ot.discharge_summary"], "actions": ["at.discharge_patient"]},
+    {"id": "app.safeguarding_console", "name": "Safeguarding console", "builder": "code", "source_exportable": true, "users": 25, "object_types": ["ot.safeguarding_flag", "ot.patient"], "actions": ["at.raise_safeguarding_flag"]}
+  ],
+  "ai": [
+    {"id": "ai.discharge_drafter", "name": "Discharge summary drafter", "kind": "agent", "prompt_exportable": false, "model_hosting": "vendor", "evaluations": false, "tools": ["at.discharge_patient", "ot.admission"]},
+    {"id": "ai.bed_demand_forecast", "name": "Bed demand forecast", "kind": "model", "prompt_exportable": true, "model_hosting": "self-hosted", "evaluations": true, "tools": ["ot.bed"]}
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:postern:estate-manifest:0.1",
+  "title": "Postern estate manifest 0.1",
+  "description": "Describes a data and AI estate in platform-neutral terms. Postern's own validator also checks cross-references, which JSON Schema cannot express. See docs/manifest.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest_version", "estate", "contract", "people"],
+  "properties": {
+    "manifest_version": {"const": "0.1"},
+    "estate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "platform", "assessed_on"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "platform": {"$ref": "#/$defs/text"},
+        "assessed_on": {"$ref": "#/$defs/date"},
+        "fictional": {"type": "boolean"},
+        "notes": {"type": "string"}
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exit_clause", "exit_plan_tested", "data_ownership", "logic_ownership"],
+      "properties": {
+        "term_end": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+        "retrieval_days": {"oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+        "exit_clause": {"type": "boolean"},
+        "exit_plan_tested": {"type": "boolean"},
+        "data_ownership": {"$ref": "#/$defs/ownership"},
+        "logic_ownership": {"$ref": "#/$defs/ownership"}
+      }
+    },
+    "people": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vendor_engineers", "internal_engineers", "runbooks"],
+      "properties": {
+        "vendor_engineers": {"$ref": "#/$defs/count"},
+        "internal_engineers": {"$ref": "#/$defs/count"},
+        "runbooks": {"type": "boolean"}
+      }
+    },
+    "markings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "propagates"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "propagates": {"type": "boolean"},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "format", "export_path"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "format": {"enum": ["iceberg", "parquet", "delta", "csv", "proprietary", "unknown"]},
+          "export_path": {"enum": ["documented-api", "manual", "none"]},
+          "rows": {"oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+          "size_gb": {"oneOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+          "markings": {"$ref": "#/$defs/ids"},
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "type"],
+              "properties": {"name": {"$ref": "#/$defs/text"}, "type": {"$ref": "#/$defs/type"}}
+            }
+          }
+        }
+      }
+    },
+    "transforms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "language", "source_control", "platform_specific_apis", "incremental", "outputs"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "language": {"enum": ["python", "java", "sql", "visual", "unknown"]},
+          "source_control": {"enum": ["git", "platform-only"]},
+          "platform_specific_apis": {"type": "boolean"},
+          "incremental": {"type": "boolean"},
+          "inputs": {"$ref": "#/$defs/ids"},
+          "outputs": {"allOf": [{"$ref": "#/$defs/ids"}, {"minItems": 1}]}
+        }
+      }
+    },
+    "object_types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "primary_key", "properties"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "description": {"type": "string"},
+          "backing_dataset": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+          "primary_key": {"$ref": "#/$defs/text"},
+          "properties": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/property"}},
+          "markings": {"$ref": "#/$defs/ids"}
+        }
+      }
+    },
+    "link_types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "from", "to", "cardinality"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "from": {"$ref": "#/$defs/id"},
+          "to": {"$ref": "#/$defs/id"},
+          "cardinality": {"enum": ["one-to-one", "one-to-many", "many-to-one", "many-to-many"]},
+          "foreign_key": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+          "join_dataset": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}
+        }
+      }
+    },
+    "action_types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "object_type", "kind", "logic_visible"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "object_type": {"$ref": "#/$defs/id"},
+          "kind": {"enum": ["create", "modify", "delete"]},
+          "logic_visible": {"type": "boolean"},
+          "description": {"type": "string"},
+          "parameters": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "field", "value"],
+              "properties": {"kind": {"enum": ["set", "require"]}, "field": {"$ref": "#/$defs/text"}, "value": {"$ref": "#/$defs/text"}}
+            }
+          },
+          "side_effects": {"$ref": "#/$defs/texts"}
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "clearances": {"$ref": "#/$defs/ids"},
+          "row_level_rules": {"type": "boolean"},
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["resource", "verbs"],
+              "properties": {
+                "resource": {"$ref": "#/$defs/id"},
+                "verbs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["view", "edit", "apply", "read", "write"]}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "apps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "builder", "source_exportable"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "builder": {"enum": ["code", "low-code", "unknown"]},
+          "source_exportable": {"type": "boolean"},
+          "users": {"oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+          "object_types": {"$ref": "#/$defs/ids"},
+          "actions": {"$ref": "#/$defs/ids"}
+        }
+      }
+    },
+    "ai": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "kind", "prompt_exportable", "model_hosting", "evaluations"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "name": {"$ref": "#/$defs/text"},
+          "kind": {"enum": ["agent", "logic", "model"]},
+          "prompt_exportable": {"type": "boolean"},
+          "model_hosting": {"enum": ["vendor", "self-hosted", "open-weight"]},
+          "evaluations": {"type": "boolean"},
+          "tools": {"$ref": "#/$defs/ids"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+    "ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+    "text": {"type": "string", "allOf": [{"pattern": "\\S"}, {"pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"}]},
+    "texts": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+    "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "ownership": {"enum": ["stated", "disputed", "silent"]},
+    "type": {"enum": ["string", "integer", "double", "boolean", "date", "timestamp", "json", "geopoint", "geoshape", "media", "timeseries", "vector"]},
+    "property": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "type": {"$ref": "#/$defs/type"},
+        "required": {"type": "boolean"},
+        "description": {"type": "string"}
+      }
+    }
+  }
+}
