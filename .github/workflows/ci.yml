@@ -22,3 +22,10 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[test]"
       - run: pytest
+      - name: End-to-end
+        shell: bash
+        run: |
+          postern example --out estate.json
+          postern export estate.json --out bundle
+          postern verify bundle
+          cd bundle && sha256sum -c SHA256SUMS

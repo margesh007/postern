@@ -1,0 +1,145 @@
+"""Build and write an export bundle.
+
+A bundle is a folder of open-format files plus MANIFEST.json and SHA256SUMS.
+Building it is deterministic, so `postern verify` can rebuild it from the
+included source manifest and compare every byte. Writing is atomic: files go
+to a temporary folder first, which replaces the destination only when complete.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+from pathlib import Path
+
+from . import __version__
+from .errors import BundleError
+from .exporters import export_all
+from .exporters.text import dump_json
+from .manifest import canonical_json
+from .model import Estate
+from . import report
+from .scoring import assess
+
+FORMAT = "postern-bundle/0.1"
+CONTROL_FILES = ("MANIFEST.json", "SHA256SUMS")
+
+
+def sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def build_files(estate: Estate, source_data) -> dict[str, str]:
+    """Every file in the bundle as {relative path: text}."""
+    source_text = canonical_json(source_data)
+    exports = export_all(estate)
+    assessment = assess(estate)
+    exported = {path: sha256(text) for path, text in exports.items()}
+
+    files: dict[str, str] = {"README.md": _readme(estate), "source/estate.json": source_text}
+    files.update(exports)
+    files["assessment/score.json"] = dump_json(assessment.to_dict())
+    files["assessment/gaps.csv"] = report.gaps_csv(assessment)
+    files["assessment/report.md"] = report.markdown(assessment, exported)
+    files["assessment/report.html"] = report.html_report(assessment, exported)
+
+    manifest = {
+        "tool": "postern",
+        "version": __version__,
+        "format": FORMAT,
+        "estate": estate.name,
+        "assessed_on": estate.assessed_on.isoformat(),
+        "input_sha256": sha256(source_text),
+        "files": [
+            {"path": path, "sha256": sha256(text), "bytes": len(text.encode("utf-8"))}
+            for path, text in sorted(files.items())
+        ],
+    }
+    files["MANIFEST.json"] = dump_json(manifest)
+    files["SHA256SUMS"] = "".join(f"{sha256(files[p])}  {p}\n" for p in sorted(files))
+    return files
+
+
+def write_bundle(out_dir: str | Path, files: dict[str, str], force: bool = False) -> Path:
+    out = Path(out_dir).resolve()
+    if out.parent == out:
+        raise BundleError(f"refusing to write a bundle to the root folder {out}")
+    if out.exists() and not out.is_dir():
+        raise BundleError(f"{out} exists and is not a folder")
+    replacing = out.exists() and any(out.iterdir())
+    if replacing:
+        if not force:
+            raise BundleError(f"{out} is not empty. Use --force to replace an existing Postern bundle.")
+        if not is_bundle(out):
+            raise BundleError(f"refusing to replace {out}: it is not a Postern bundle (no Postern MANIFEST.json)")
+        extra = unlisted_files(out)
+        if extra:
+            shown = ", ".join(extra[:5]) + (f" and {len(extra) - 5} more" if len(extra) > 5 else "")
+            raise BundleError(f"refusing to replace {out}: it holds files that are not part of the bundle ({shown})")
+
+    tmp = out.parent / f".{out.name}.postern-tmp-{os.getpid()}"
+    old = out.parent / f".{out.name}.postern-old-{os.getpid()}"
+    try:
+        for path, text in files.items():
+            target = tmp / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(text.encode("utf-8"))
+        if replacing:
+            out.rename(old)
+        elif out.exists():
+            out.rmdir()
+        tmp.rename(out)
+    except OSError as exc:
+        if old.exists() and not out.exists():
+            old.rename(out)
+        raise BundleError(f"could not write bundle to {out}: {exc}") from exc
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
+    if old.exists():
+        shutil.rmtree(old)
+    return out
+
+
+def unlisted_files(folder: Path) -> list[str]:
+    """Files in folder that its MANIFEST.json does not list. --force never deletes these."""
+    data = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+    entries = data.get("files") if isinstance(data.get("files"), list) else []
+    listed = {e.get("path") for e in entries if isinstance(e, dict)} | set(CONTROL_FILES)
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p.relative_to(folder).as_posix() not in listed)
+
+
+def is_bundle(folder: Path) -> bool:
+    try:
+        data = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("tool") == "postern"
+
+
+def _readme(estate: Estate) -> str:
+    fictional = "\nThis estate is a fictional example. It does not describe any real organisation.\n" if estate.fictional else ""
+    return f"""# Postern export bundle: {estate.name}
+
+Generated by Postern {__version__} on the estate's assessment date, {estate.assessed_on.isoformat()}.
+{fictional}
+| Folder | Contents |
+|---|---|
+| `source/` | The estate manifest this bundle was built from |
+| `meaning/` | Object types and links: LinkML, JSON Schema, OWL, SHACL, SQL, and a names crosswalk |
+| `actions/` | Action types as an OpenAPI 3.1 contract |
+| `permissions/` | Cedar schema and policies, and each asset's effective markings |
+| `lineage/` | OpenLineage events, one per transform |
+| `assessment/` | Exit-readiness scores, gaps and the evidence report |
+
+Check that nothing has changed since it was written:
+
+```
+sha256sum -c SHA256SUMS
+postern verify .
+```
+
+`postern verify` also rebuilds every file from `source/estate.json` and compares the bytes.
+"""
