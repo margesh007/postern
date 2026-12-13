@@ -156,7 +156,11 @@ pip install -e ".[test]"
 pytest
 ```
 
-The test suite has 133 tests.
+The test suite has 134 tests. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Website
+
+`site/` is a static website for the project. Everything it shows about the sample estate (scores, gaps, file hashes, terminal output, policy excerpts) is generated from Postern's real output by `scripts/build_site_data.py`, and a test fails if that data is out of date. Open `site/index.html` locally, or publish it with GitHub Pages: the workflow in `.github/workflows/pages.yml` deploys it once Pages is set to "GitHub Actions" in the repository settings. To link the site to the repository, run `python scripts/build_site_data.py --repo-url https://github.com/<you>/postern`.
 
 ## License
 

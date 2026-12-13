@@ -81,3 +81,16 @@ def test_package_makes_no_network_calls():
             for name in names:
                 assert name.split(".")[0] not in banned, f"{path.name} imports {name}"
 
+
+def test_site_data_matches_the_current_tool():
+    """The website shows real output. Fail if site/assets/sample-data.js is stale."""
+    import importlib.util
+
+    root = Path(__file__).parents[1]
+    spec = importlib.util.spec_from_file_location("build_site_data", root / "scripts" / "build_site_data.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    text = (root / "site" / "assets" / "sample-data.js").read_text(encoding="utf-8")
+    shipped = json.loads(text.split("= ", 1)[1].rstrip().rstrip(";"))
+    fresh = module.build(shipped["repo"])
+    assert shipped == fresh, "run: python scripts/build_site_data.py"
